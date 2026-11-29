@@ -14,6 +14,7 @@
     "watchapp": {
       "watchface": true
     },
+    "usesPermissions": [],
     "resources": {
       "media": []
     }

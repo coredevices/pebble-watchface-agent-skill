@@ -1,48 +1,50 @@
 ---
 name: pebble-watchface
-description: Generate complete Pebble smartwatch watchfaces AND watchapps (games, tools, web-API apps), in C or Alloy (JavaScript), build PBW artifacts, and test in QEMU emulator. Use when creating watchfaces, Pebble apps, animated displays, clock faces, watch games. Produces ready-to-install PBW files and runs them in emulator.
-compatibility: Requires the Pebble SDK and the pebble tool (SDK 4.33.1 or later), Python 3 with Pillow for icon and GIF scripts
+description: Generate complete Pebble smartwatch watchfaces, watchapps (games, tools, touch/mic/speaker/web-API apps), and phone-side Plugins (data sources, complications, actions, bundled configPage), in C/C++ or Alloy (JavaScript), build PBW artifacts (Manifest v2, waf or CMake), and test in QEMU emulator. Produces ready-to-install PBW files and verifies them visually in the emulator.
+compatibility: Requires the Pebble SDK (4.44 or later) and pebble-tool (5.1.0+ for plugins/mic/Manifest v2, 5.2.0+ for CMake, 5.3.0+ for flexible apps and pebble doctor), Python 3 with Pillow for icon and GIF scripts
 metadata:
   author: coredevices
-  sdk-version: "4.33.1"
-  pebble-tool-version: "5.0.40"
+  sdk-version: "4.44"
+  pebble-tool-version: "5.3.0"
   source: https://github.com/coredevices/pebble-watchface-agent-skill
 ---
 
-# Pebble Watchface & Watchapp Generator
+# Pebble Watchface, Watchapp & Plugin Generator
 
-Generate complete, buildable Pebble watchfaces and watchapps with full PBW artifact output and QEMU testing.
+Generate complete, buildable Pebble watchfaces, watchapps, and phone-side plugins with Manifest Version 2 permissions, full PBW artifact output, and QEMU/pypkjs testing.
 
-**Default target platform: Emery (Pebble Time 2, 200x228 color rectangular display).**
+**Default target platform: Emery (Pebble Time 2, 200x228 color rectangular display, 128 KiB app memory).**
 
 ## Step 0: Choose Project Type and Language
 
 Two decisions before anything else:
 
-### Watchface or Watchapp?
+### Watchface, Watchapp, or Plugin?
 
-| | Watchface | Watchapp |
-|---|---|---|
-| package.json | `"watchapp": {"watchface": true}` | `"watchapp": {"watchface": false}` |
-| Purpose | Passive time display | Interactive: games, tools, viewers |
-| Buttons | **None** (Up/Down = timeline, Select = launcher). Input = accelerometer tap only | Full click API: single/repeating/long/multi/raw |
-| Exit | System-controlled | BACK pops window stack; app exits when empty |
-| Update driver | Tick timer (MINUTE_UNIT) | Clicks + AppTimer loops (games ~33ms) |
+| | Watchface | Watchapp | Plugin (Phone-Side) |
+|---|---|---|---|
+| package.json | `"watchapp": {"watchface": true}` | `"watchapp": {"watchface": false}` | `"projectType": "plugin"` + `"plugin": {...}` (or bundle `"plugin"` inside a face/app) |
+| Purpose | Passive time + complications display | Interactive: games, tools, viewers, voice/touch apps | Expose reusable data **sources** and **actions** to any watchface, watchapp, or Index 01 |
+| Input | **No buttons or touch** (Up/Down = timeline, Select = launcher). Accel tap only | Full buttons + Touch (`emery`/`gabbro`) + Mic (`emery`/`flint`/`gabbro`) + Speaker (`flint`/`emery`) | Bundled `configPage` (live messaging), `pluginAction` on pins/notifications, action calls |
+| Update driver | Tick timer (`MINUTE_UNIT`) + plugin subscriptions | Clicks, touch, `AppTimer` loops, plugin subscriptions/actions | Runs on demand per subscription refresh, action call, or open `configPage` |
 
-If the request involves buttons, menus, game input, or multiple screens → watchapp. Read [references/watchapp-guide.md](references/watchapp-guide.md) before implementing a watchapp.
+- If the request involves buttons, menus, touch, microphone, games, or multiple screens -> **watchapp**. Read [references/watchapp-guide.md](references/watchapp-guide.md) first.
+- If the request consumes weather/calendar/phone/complications OR exposes a reusable service/data source/action -> read [references/plugins-guide.md](references/plugins-guide.md) first. If an app fetches external service data, consider shipping a **plugin + watchapp/face in one `.pbw`** so every other watchface and Index 01 can reuse the data.
 
-### C or Alloy (JavaScript)?
+### C/C++ or Alloy (JavaScript)?
 
-**Alloy runs JS on the watch (Moddable XS). It supports ONLY emery and gabbro.** Read [references/alloy-guide.md](references/alloy-guide.md) before implementing anything in Alloy.
+**Alloy runs JS on the watch (Moddable XS). It supports ONLY `emery` and `gabbro`.** Read [references/alloy-guide.md](references/alloy-guide.md) before implementing anything in Alloy.
 
-| Prefer Alloy when... | Prefer C when... |
+| Prefer Alloy when... | Prefer C/C++ when... |
 |---|---|
-| Target is emery/gabbro only (the default) | Any older platform needed (aplite/basalt/chalk/diorite/flint) |
-| App is web-API-driven — watch-side `fetch()` is far simpler than AppMessage plumbing | Game/animation needing max performance or tight memory control |
-| Modern JS ergonomics wanted (async/await, localStorage, Date) | Needs MenuLayer/ActionBarLayer/system UI components (no Alloy equivalent) |
-| Quick iteration on display logic | Needs HealthService, App Glances, timeline, background workers |
+| Target is `emery`/`gabbro` only (the default) | Any older/B&W platform needed (`aplite`/`basalt`/`chalk`/`diorite`/`flint`) or flexible multi-platform builds |
+| App uses direct web APIs (`fetch()` via `pebbleproxy`) or rapid UI iteration | Consuming Pebble Plugins cleanly via PKJS + C, or building games/animations needing max performance |
+| Modern JS ergonomics wanted (`async/await`, `localStorage`, `Date`) | Needs `MenuLayer`/`ActionBarLayer`, Microphone API, Speaker API, App Glances, timeline, background workers |
+| | Needs C++ (SDK 4.44 supports static constructors/destructors and `atexit()`) |
 
-Default guidance: **watchfaces and web-API apps → Alloy; games and menu/list-driven apps → C.** If the user names a language, use it.
+Note: Plugins are currently consumed from **PebbleKit JS** (`src/pkjs/index.js`); there is no direct watch-side C or Alloy plugin API yet. Both C and Alloy projects can pair with PKJS to subscribe to plugins and forward readings over `AppMessage` / `pebble/message`.
+
+Default guidance: **standard watchfaces and web-API apps -> Alloy (or C + PKJS when using Plugins/Complications); plugin-powered faces, games, mic/speaker/menu apps, and multi-platform apps -> C; standalone data providers/integrations -> Plugin (`projectType: "plugin"`).** If the user names a language or type, use it.
 
 ## CRITICAL: End-to-End Delivery
 
@@ -96,17 +98,33 @@ For animated watchfaces that use `app_timer_register()`, only run animations bri
 
 ## Platform Reference
 
-| Platform | Model | Resolution | Shape | Colors |
-|----------|-------|------------|-------|--------|
-| **emery** | **Pebble Time 2** | **200x228** | **Rect** | **64-color** |
-| gabbro | Pebble Round 2 | 260x260 | Round | 64-color |
-| basalt | Pebble Time | 144x168 | Rect | 64-color |
-| chalk | Pebble Time Round | 180x180 | Round | 64-color |
-| aplite | Pebble Classic | 144x168 | Rect | B&W |
-| diorite | Pebble 2 | 144x168 | Rect | B&W |
-| flint | Pebble 2 Duo | 144x168 | Rect | 64-color |
+| Platform | Model | Resolution | Shape | Colors | App RAM | Extra Hardware (Watchapps) |
+|----------|-------|------------|-------|--------|---------|----------------------------|
+| **emery** | **Pebble Time 2** | **200x228** | **Rect** | **64-color** | **128 KiB** | Touch, Mic API, Speaker, HRM |
+| gabbro | Pebble Round 2 | 260x260 | Round | 64-color | 128 KiB | Touch, Mic API |
+| flint | Pebble 2 Duo | 144x168 | Rect | **B&W** | 64 KiB | Mic API, Speaker |
+| basalt | Pebble Time / Steel | 144x168 | Rect | 64-color | 64 KiB | Dictation mic only |
+| chalk | Pebble Time Round | 180x180 | Round | 64-color | 64 KiB | Dictation mic only |
+| diorite | Pebble 2 | 144x168 | Rect | B&W | 64 KiB | Dictation mic, HRM (non-SE) |
+| aplite | Pebble Classic / Steel | 144x168 | Rect | B&W | 24 KiB | — |
 
-**Emery is the default and exclusive target.** If the user wants gabbro (round) support, that should be a second pass after the emery version is finalized.
+**Emery is the default target.** If the user wants multi-platform or `gabbro` (round) support, do it as a second pass after the emery version is finalized.
+- Apps >64 KiB on `emery`/`gabbro` require firmware 4.40+ (SDK 4.44 uses 24-bit app headers).
+- In `pebble-tool` 5.3.0+, `targetPlatforms` also accepts capability selectors (e.g. `"round"`, `"color~rect"`, `"rect~mic"`) and C projects can enable `"flexible": true` for display-independent flexible builds (`pebble doctor` checks C sources for platform lock-in).
+
+## Manifest Version 2 & Permissions (SDK 4.44+)
+
+`pebble build` builds **Manifest Version 2** by default. Legacy `manifestVersion: 1` apps **cannot use plugins, `usesPermissions`, `configPage`, or the Microphone API** (and `pebble build` fails if `manifestVersion: 1` is combined with them). Upgrade older projects with `pebble convert-manifest`.
+
+- Declare all required permissions in `package.json` under `pebble.usesPermissions` with a short user-facing `reason` and `"required": true|false`:
+  - `Location` — weather plugin (`weather/location`), `preferences/weather_location`, or `navigator.geolocation`
+  - `Internet` (scoped by `parameters.domains`) — any external HTTP/WS host reached by PKJS, a plugin, or `configPage`
+  - `LocalNetwork` — LAN devices (plugin/PKJS only; not available to `configPage`)
+  - `WatchMicrophone` — `mic_capture_start()` / `mic_stream_to_phone_start()`
+  - `Health` — `health_service_*` (C) or `pebble/health` (Alloy)
+  - `Calendar`, `Contacts`, `Timeline`, `ShowNotifications`, `ReadMusic`/`ControlMusic`, `Notifications` (optionally per Android package), `LaunchApps`, `ReadApps`, `ReadFiles`/`WriteFiles`
+- **No external CDNs in `configPage`** unless the domain is declared in `Internet` — bundle CSS/JS inline in your local `config.html`.
+- See [references/plugins-guide.md](references/plugins-guide.md) for the full permissions model, custom `definesPermissions`, and `Pebble.permissions.query()`.
 
 ---
 
@@ -139,9 +157,10 @@ Key patterns to extract:
 
 Also have subagent read relevant reference docs:
 - `references/live-docs.md` — URLs of the live API pages; fetch the ones the project needs
+- `references/plugins-guide.md` — if consuming or writing Plugins, Complications, `usesPermissions`, or bundled `configPage`
 - `references/animation-patterns.md`
 - `references/drawing-guide.md`
-- `references/watchapp-guide.md` — if building a watchapp (buttons, menus, window stack, game loop)
+- `references/watchapp-guide.md` — if building a watchapp (buttons, touch, microphone, speaker, menus, window stack, game loop)
 - `references/alloy-guide.md` — if building in Alloy (JS)
 
 ---
@@ -227,7 +246,7 @@ mkdir -p /path/to/watchface-name/resources
 
 ### Write ALL Required Files
 
-**1. package.json** (REQUIRED)
+**1. package.json** (REQUIRED — Manifest Version 2)
 ```json
 {
   "name": "watchface-name",
@@ -243,21 +262,25 @@ mkdir -p /path/to/watchface-name/resources
     "enableMultiJS": true,
     "targetPlatforms": ["emery"],
     "watchapp": { "watchface": true },
+    "usesPermissions": [],
     "resources": { "media": [] }
   }
 }
 ```
 Generate UUID: `python3 -c "import uuid; print(uuid.uuid4())"`
 
-**If weather/web data is needed**, add to the `pebble` section:
+**If using the Weather Plugin (recommended)**, add to the `pebble` section:
 ```json
 {
-  "capabilities": ["location"],
-  "messageKeys": ["TEMPERATURE", "CONDITIONS", "REQUEST_WEATHER"]
+  "messageKeys": ["TEMPERATURE", "CONDITIONS", "REQUEST_WEATHER"],
+  "usesPermissions": [
+    { "name": "Location", "reason": "To show the weather where you are", "required": true }
+  ]
 }
 ```
+**If calling an external web API directly** (instead of a plugin), declare every host in `usesPermissions` under `Internet` (`"parameters": { "domains": ["api.open-meteo.com"] }`). **If bundling a settings page**, add `"configPage": "src/config.html"` (see [references/plugins-guide.md](references/plugins-guide.md)).
 
-**2. wscript** (REQUIRED)
+**2. wscript or CMakeLists.txt** (REQUIRED — `wscript` works on every SDK; `CMakeLists.txt` is supported in `pebble-tool` 5.2.0+ and generated by default on newer SDKs; `pebble convert-project` ports `wscript` -> `CMakeLists.txt`; `PEBBLE_USE_WAF=1` forces waf)
 ```python
 import os.path
 
@@ -305,19 +328,15 @@ Use templates as starting points:
 - [templates/static-watchface.c](templates/static-watchface.c) — static/analog watchfaces
 - [templates/weather-watchface.c](templates/weather-watchface.c) — watchfaces with weather data
 
-**4. src/pkjs/index.js** (REQUIRED if weather/web data needed)
-Use [templates/pkjs-weather.js](templates/pkjs-weather.js) as starting point.
+**4. src/pkjs/index.js** (REQUIRED if consuming Plugins, Complications, or external web data)
+Use [templates/pkjs-weather.js](templates/pkjs-weather.js) for the modern **Pebble Plugins** weather flow (recommended), or [templates/pkjs-weather-openmeteo.js](templates/pkjs-weather-openmeteo.js) if you specifically need direct Open-Meteo HTTP.
 
-The pkjs file runs on the phone and handles:
-- GPS location via `navigator.geolocation.getCurrentPosition()`
-- HTTP requests via `XMLHttpRequest` to web APIs
-- Sending data to watch via `Pebble.sendAppMessage()`
-- Receiving requests from watch via `appmessage` event
-
-**Open-Meteo API** (free, no API key):
-```
-https://api.open-meteo.com/v1/forecast?latitude=LAT&longitude=LON&current=temperature_2m,weather_code
-```
+The PKJS file runs on the phone (QuickJS-ng in `pypkjs` 3.0+) and handles:
+- Subscribing to Pebble Plugins via `Pebble.subscribeToSource()` (weather, complications, calendar, phone state, etc.)
+- Discovering installed plugins/shapes via `Pebble.enumeratePlugins()` and invoking actions via `Pebble.invokeAction()`
+- Handling live bundled `configPage` messages via `Pebble.addEventListener('configmessage', ...)`
+- Direct `fetch()` / `XMLHttpRequest` to declared `Internet` domains when no plugin exists
+- Sending/receiving watch messages via `Pebble.sendAppMessage()` and `appmessage` event
 
 ### Code Requirements
 - `#include <pebble.h>`
@@ -363,6 +382,25 @@ Key rules:
 - Networking: `pebble package install @moddable/pebbleproxy` + 3-line pkjs shim, then watch-side `fetch()` works
 - Animation: `setInterval(draw, 33)` for ~30fps; stop when done
 - Extra JS module files MUST be registered in manifest.json `modules`
+
+### Plugin Implementation (Phone-Side Data Sources & Actions)
+
+For standalone plugins (`"projectType": "plugin"`) or plugins bundled inside a watchface/watchapp, read [references/plugins-guide.md](references/plugins-guide.md) fully before writing files. Scaffold with `pebble new-project --plugin <name>` or `scripts/create_project.py <name> --plugin`.
+
+```text
+my-plugin/
+├── package.json          # from templates/plugin-package.json.template ("projectType": "plugin")
+├── wscript               # from templates/plugin-wscript.template (binaries=[]) — or CMakeLists.txt
+└── src/
+    ├── plugin/index.js   # from templates/plugin-index.js (registerSourceHandler / ActionHandler / ConfigHandler)
+    └── config.html       # from templates/plugin-config.html (bundled configPage, live Pebble.sendMessage)
+```
+
+Key plugin rules:
+- Stateless on-demand runtime: never keep persistent state in globals — store config in `localStorage`, tokens/API keys in encrypted `Pebble.secureStorage`.
+- Reuse standard categories (`weather/location`, `finance/stock`, `home/light`, `reminders/list`, `notes/destination`, `agent/chats`) and declare every returned shape in `package.json` (undeclared shapes are dropped).
+- Bundle all `configPage` CSS/JS locally or declare every external domain in `usesPermissions` (`Internet`).
+- Test in emulator with `pebble build && pebble install --emulator emery`, `pebble plugins`, `pebble emu-app-config`, `pebble emu-set-location`, `pebble emu-permission`, and `pebble logs`.
 
 ---
 
@@ -590,35 +628,48 @@ pebble publish --non-interactive \
 
 ---
 
-## Weather Watchface Architecture
+## Weather, Complications & External Data Architecture
 
-When a watchface needs weather or other web data, use the **AppMessage + PebbleKit JS** pattern:
+### 1. Recommended: Pebble Plugins (`weather/location`, `preferences/complications`, `preferences/units`)
 
+Prefer **Pebble Plugins** over hardcoding weather APIs or location lookups. The Pebble mobile app already fetches weather from the user's chosen provider/locations and manages user-selected complications — your watchface works out of the box with zero API keys and no polling timer:
+
+```text
+Watch (C/Alloy) ←AppMessage→ Phone (PKJS) ←subscribeToSource→ Pebble App Plugin (weather / complications / custom)
 ```
-Watch (C code) ←AppMessage→ Phone (PebbleKit JS) ←HTTP→ Web API
-```
 
-### Required Files
-1. **src/c/main.c** — C code with AppMessage handlers
-2. **src/pkjs/index.js** — JavaScript running on phone
-3. **wscript** — Must use `pbl_build(..., bin_type='app')` with `js_entry_file='src/pkjs/index.js'` (the `pbl_program` pattern does NOT work with pkjs). Use the wscript template.
+- **Weather:** Subscribe to `weather/location` (`temperature`, `condition`, `condition_code`, `high`, `low`, `uv_index`, `precipitation`, `hourly_*`, `daily_*`). Declare `Location` in `usesPermissions` (see [templates/pkjs-weather.js](templates/pkjs-weather.js)).
+- **Zero-config complications:** Subscribe to `preferences/complications` (up to 5 user-ordered favorite readings) + `preferences/units` (`°C`/`°F`, `12h`/`24h`, `locale`) — neither requires permissions! Inspect shapes via `Pebble.enumeratePlugins()`.
+- **4-bpp plugin bitmaps (`icon`/`image`):** Request `iconPixelSize: { w, h }`, send bytes over `AppMessage` (open inbox with `app_message_inbox_size_maximum()`), and decode with `gbitmap_create_blank_with_palette(..., GBitmapFormat4BitPalette, ...)` — full code in [references/plugins-guide.md](references/plugins-guide.md).
+- **Emulator:** `pypkjs` 3.0+ serves built-in Weather and Preferences fixtures automatically and grants declared permissions unless toggled with `pebble emu-permission`.
 
-### Required package.json Changes
+See https://developer.repebble.com/tutorials/watchface-tutorial/part4.md and [references/plugins-guide.md](references/plugins-guide.md).
+
+### 2. Fallback: Direct HTTP (Custom APIs / Open-Meteo)
+
+When you need a custom web API that has no plugin (or custom fields not in `weather/location`), fetch directly from `src/pkjs/index.js` (or `fetch()` in Alloy via `@moddable/pebbleproxy`) and **declare every domain in `usesPermissions`**:
+
 ```json
 {
   "pebble": {
     "enableMultiJS": true,
     "capabilities": ["location"],
-    "messageKeys": ["TEMPERATURE", "CONDITIONS", "REQUEST_WEATHER"]
+    "messageKeys": ["TEMPERATURE", "CONDITIONS", "REQUEST_WEATHER"],
+    "usesPermissions": [
+      { "name": "Location", "reason": "To look up weather where you are", "required": true },
+      { "name": "Internet", "parameters": { "domains": ["api.open-meteo.com"] }, "reason": "To fetch weather from Open-Meteo", "required": true }
+    ]
   }
 }
 ```
 
-### C Side Pattern
+See [templates/pkjs-weather-openmeteo.js](templates/pkjs-weather-openmeteo.js).
+
+### C Side Pattern (AppMessage)
 ```c
 // In init(), register callbacks BEFORE opening:
 app_message_register_inbox_received(inbox_received_callback);
-app_message_open(128, 128);
+app_message_open(app_message_inbox_size_maximum(), 128);
 
 // Receive weather data:
 static void inbox_received_callback(DictionaryIterator *iterator, void *context) {
@@ -627,41 +678,38 @@ static void inbox_received_callback(DictionaryIterator *iterator, void *context)
     // Update display...
 }
 
-// Request refresh every 30 minutes from tick_handler:
-if (tick_time->tm_min % 30 == 0) {
-    DictionaryIterator *iter;
-    AppMessageResult result = app_message_outbox_begin(&iter);
-    if (result == APP_MSG_OK) {
-        dict_write_uint8(iter, MESSAGE_KEY_REQUEST_WEATHER, 1);
-        app_message_outbox_send();
-    }
+// Optional: ask PKJS to resend latest cached reading on demand (e.g. startup):
+DictionaryIterator *iter;
+if (app_message_outbox_begin(&iter) == APP_MSG_OK) {
+    dict_write_uint8(iter, MESSAGE_KEY_REQUEST_WEATHER, 1);
+    app_message_outbox_send();
 }
 ```
 
-### JS Side Pattern (src/pkjs/index.js)
+### JS Side Pattern (src/pkjs/index.js — Weather Plugin)
 ```javascript
-// Use Open-Meteo API (free, no API key)
-function getWeather() {
-    navigator.geolocation.getCurrentPosition(function(pos) {
-        var url = 'https://api.open-meteo.com/v1/forecast?' +
-            'latitude=' + pos.coords.latitude +
-            '&longitude=' + pos.coords.longitude +
-            '&current=temperature_2m,weather_code';
-        // Fetch and send via Pebble.sendAppMessage()...
-    });
-}
-
-Pebble.addEventListener('ready', function() { getWeather(); });
-Pebble.addEventListener('appmessage', function(e) {
-    if (e.payload['REQUEST_WEATHER']) getWeather();
+Pebble.addEventListener('ready', function () {
+  Pebble.subscribeToSource({
+    category: 'weather',
+    item: 'location',
+    properties: ['temperature', 'condition'],
+    onData: function (envelope) {
+      var here = envelope.instances[0];
+      if (!here) return;
+      var temp = here.properties.temperature && here.properties.temperature.numericValue;
+      var cond = here.properties.condition && here.properties.condition.shortText;
+      if (!temp || !cond) return;
+      var c = temp.unit === '°F' ? (temp.value - 32) * 5 / 9 : temp.value;
+      Pebble.sendAppMessage({ TEMPERATURE: Math.round(c), CONDITIONS: cond.text });
+    },
+    onError: function (err) { console.log('Weather error: ' + err.code); }
+  });
 });
 ```
 
-See https://developer.repebble.com/tutorials/watchface-tutorial/part4.md for a complete working example.
-
 ### Visual Weather Reactions (C Side)
 
-The pkjs sends weather as human-readable strings ("Clear", "Cloudy", "Rain", etc.). To change visuals based on weather (sky color, particles, accessories), reverse-map the string to a numeric code on the C side:
+For visual weather reactions (sky color, particles, icons), either read `condition_code` directly from the weather plugin (`sun`, `partly_cloudy`, `cloudy`, `light_rain`, `heavy_rain`, `light_snow`, `heavy_snow`, `rain_and_snow`, `unknown`), request a plugin-rendered 4-bpp bitmap via `iconPixelSize`, or map condition strings on the C side:
 
 ```c
 static int s_weather_code = -1;  // -1 = no data yet
@@ -705,8 +753,8 @@ The C watchface tutorial is at https://developer.repebble.com/tutorials/watchfac
 | Part | What It Teaches |
 |------|-----------------|
 | part1 | Basic time + date display with system fonts |
-| part4 | Weather via AppMessage + PebbleKit JS + Open-Meteo API |
-| part6 | User settings via Clay configuration framework |
+| part4 | Weather via Pebble Plugins (`weather/location`) + PebbleKit JS + AppMessage |
+| part6 | User settings via Clay configuration framework (for new projects, also consider bundled `configPage`) |
 
 The source is at [coredevices/c-watchface-tutorial](https://github.com/coredevices/c-watchface-tutorial), and a copy is in `tutorials/c-watchface-tutorial/` when this skill is used from a clone of its repository.
 
@@ -743,15 +791,15 @@ The Alloy equivalent is [coredevices/alloy-watchface-tutorial](https://github.co
 | Center Y | 114 |
 
 ### All Platform Dimensions
-| Platform | Resolution | Shape | Color |
-|----------|------------|-------|-------|
-| emery    | 200x228    | Rect  | 64-color |
-| gabbro   | 260x260    | Round | 64-color |
-| basalt   | 144x168    | Rect  | 64-color |
-| chalk    | 180x180    | Round | 64-color |
-| aplite   | 144x168    | Rect  | B&W |
-| diorite  | 144x168    | Rect  | B&W |
-| flint    | 144x168    | Rect  | 64-color |
+| Platform | Resolution | Shape | Color | Max App RAM |
+|----------|------------|-------|-------|-------------|
+| emery    | 200x228    | Rect  | 64-color | 128 KiB |
+| gabbro   | 260x260    | Round | 64-color | 128 KiB |
+| flint    | 144x168    | Rect  | B&W | 64 KiB |
+| basalt   | 144x168    | Rect  | 64-color | 64 KiB |
+| chalk    | 180x180    | Round | 64-color | 64 KiB |
+| aplite   | 144x168    | Rect  | B&W | 24 KiB |
+| diorite  | 144x168    | Rect  | B&W | 64 KiB |
 
 ### Key APIs
 ```c
@@ -780,17 +828,27 @@ app_message_register_inbox_received(callback);
 app_message_open(128, 128);
 ```
 
-### Build & Test Commands
+### Build, Diagnostics & Publishing Commands (`pebble-tool` 5.1–5.3)
 ```bash
-pebble build                                              # Build PBW
-pebble install --emulator emery                           # Test in QEMU
-pebble logs --emulator emery                              # View logs
-pebble screenshot --no-open --emulator emery              # Capture screen
-python3 /path/to/skills/pebble-watchface/scripts/create_preview_gif.py . --frames 8   # Capture preview GIFs (scripts live in the installed skill)
-python3 /path/to/skills/pebble-watchface/scripts/create_app_icons.py .                 # Generate app icons
+pebble build                                              # Build PBW (waf or CMake; Manifest v2 default)
+pebble install --emulator emery                           # Test in QEMU (supports --sunlight, --force)
+pebble logs --emulator emery                              # View watch, PKJS, and labelled plugin logs
+pebble screenshot --no-open --emulator emery shot.png     # Capture screen (--scale N, --all-platforms)
+pebble plugins                                            # List installed & built-in emulator plugins
+pebble plugins remove <name-or-uuid>                      # Remove a sideloaded emulator plugin
+pebble emu-app-config                                     # Open running app's or current plugin's configPage
+pebble emu-set-location --lat 37.77 --lon -122.42         # Set emulator GPS location
+pebble emu-permission <Perm> --grant|--deny|--reset       # Test permission prompts/denials
+pebble emu-mic [--tone 1000 | --noise | --file a.wav | --live]  # Feed emulator microphone (5.1+)
+pebble convert-manifest                                   # Upgrade legacy project to Manifest v2
+pebble convert-project                                    # Port wscript to CMakeLists.txt (5.2+)
+pebble doctor                                             # Check C sources for display/platform lock-in (5.3+)
+pebble compile-commands                                   # Generate build/compile_commands.json (5.1.1+)
+python3 /path/to/skills/pebble-watchface/scripts/create_preview_gif.py . --frames 8
+python3 /path/to/skills/pebble-watchface/scripts/create_app_icons.py .
 pebble install --cloudpebble                              # Deploy to device
-pebble login                                              # Login for publishing
-pebble publish                                            # Publish to App Store
+pebble login                                              # Login for publishing (or GitHub Actions OIDC)
+pebble publish                                            # Publish app/plugin (+ OAuth connectors, --screenshots)
 ```
 
 ### Emulator Interaction Commands
@@ -823,22 +881,29 @@ pebble emu-tap --emulator emery
 
 ## File Checklist
 
-Before building (C project):
-- [ ] `package.json` with valid UUID, `"targetPlatforms": ["emery"]`, and correct `watchapp.watchface` flag (true = face, false = app)
-- [ ] `wscript` with build config
-- [ ] `src/c/main.c` with complete code
-- [ ] `src/pkjs/index.js` (if weather/web data needed)
+Before building (C/C++ project):
+- [ ] `package.json` with valid UUID, `"targetPlatforms": ["emery"]` (or capability selectors like `"round"`, `"color~rect"`), correct `watchapp.watchface` flag, and Manifest v2 `usesPermissions` (no `"manifestVersion": 1`)
+- [ ] `wscript` or `CMakeLists.txt` build config
+- [ ] `src/c/main.c` with complete code (`WatchMicrophone` declared if using Mic API; `Health` declared if using HealthService)
+- [ ] `src/pkjs/index.js` (if consuming Plugins, Complications, or external web APIs)
+- [ ] `src/config.html` (if `"configPage"` is set — no undeclared external CDN loads)
 - [ ] `resources/` directory exists
 
 Before building (Alloy project):
-- [ ] `package.json` with valid UUID, `"projectType": "moddable"`, `targetPlatforms` ⊆ [emery, gabbro], correct `watchapp.watchface` flag
-- [ ] `wscript` (stock template)
+- [ ] `package.json` with valid UUID, `"projectType": "moddable"`, `targetPlatforms` ⊆ `[emery, gabbro]`, correct `watchapp.watchface` flag, and Manifest v2 `usesPermissions` (for `Internet`/`Location`/`Health`)
+- [ ] `wscript` or `CMakeLists.txt`
 - [ ] `src/c/mdbl.c` (verbatim boilerplate)
-- [ ] `src/embeddedjs/main.js` + `src/embeddedjs/manifest.json` (extra modules/fonts registered)
-- [ ] `src/pkjs/index.js` with pebbleproxy shim (if networking) / Clay (if settings)
-- [ ] `@moddable/pebbleproxy` installed via `pebble package install` (if networking)
+- [ ] `src/embeddedjs/main.js` + `src/embeddedjs/manifest.json` (extra modules/fonts registered; use `*-alpha`, never `*-mask`)
+- [ ] `src/pkjs/index.js` with pebbleproxy shim (if networking), plugin subscriptions (if using Plugins), and `configPage` / Clay
+- [ ] `@moddable/pebbleproxy` installed via `pebble package install` (if watch-side `fetch()`)
+
+Before building (Plugin project):
+- [ ] `package.json` with valid UUID, `"projectType": "plugin"`, Manifest v2 `usesPermissions` (with `reason` and `required`), and validated `"plugin": { "script", "sources", "actions" }`
+- [ ] `wscript` (`ctx.pbl_bundle(binaries=[])`) or `CMakeLists.txt` (`project(... NONE)`)
+- [ ] `src/plugin/index.js` using `Pebble.registerSourceHandler` / `registerActionHandler` / `registerConfigHandler` (state in `localStorage` / `Pebble.secureStorage`, never globals)
+- [ ] `src/config.html` if `"configPage"` is declared (all assets bundled locally or on declared `Internet` domains)
 
 Build: `pebble build`
-Test: `pebble install --emulator emery`
+Test: `pebble install --emulator emery` (for plugins: `pebble plugins` + `pebble emu-app-config`)
 Screenshot: `pebble screenshot --no-open --emulator emery`
 Output: `build/[name].pbw`

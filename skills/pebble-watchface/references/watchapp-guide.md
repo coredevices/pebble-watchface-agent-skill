@@ -175,7 +175,7 @@ wakeup_service_subscribe(wakeup_handler);        // if app running when it fires
 // at launch: if (launch_reason() == APP_LAUNCH_WAKEUP) wakeup_get_launch_event(&id, &cookie);
 ```
 
-Max 8 scheduled; none within 1 min of another; store WakeupIds in persist.
+Max 8 scheduled; since firmware 4.44, `wakeup_schedule()` only returns `E_RANGE` if within 1 minute of **the calling app's own** wakeups (other apps no longer block slots), and wakeups firing during stationary low-power mode now properly wake vibration and backlight. Store WakeupIds in persist.
 
 ### App Glances (launcher subtitle)
 
@@ -190,19 +190,74 @@ Not on aplite.
 
 ### Background workers
 
-`worker_src/c/worker.c` with `#include <pebble_worker.h>`, own `main()` + `worker_event_loop()`. **10.5 kB limit**, no UI/AppMessage/resources. `app_worker_launch()/kill()`, AppWorkerMessage for live comms, shared persist storage.
+`worker_src/c/worker.c` with `#include <pebble_worker.h>`, own `main()` + `worker_event_loop()`. **10.5 kB limit**, no UI/AppMessage/resources/Microphone. `app_worker_launch()/kill()`, AppWorkerMessage for live comms, shared persist storage.
 
-### Web APIs (AppMessage + pkjs)
+### Touch & Gesture Recognizers (`emery`, `gabbro` — watchapps only)
 
-Same as watchfaces — see SKILL.md weather section. Apps commonly use bigger buffers: `app_message_open(app_message_inbox_size_maximum(), app_message_outbox_size_maximum())` (minimums: inbox 124 B, outbox 636 B). Register callbacks before open.
+Watchfaces cannot receive touch input. Always check `touch_service_is_enabled()` (covers both non-touch hardware and user-disabled touch in Settings -> Display -> Touch) or guard compile-time code with `#ifdef PBL_TOUCH`:
 
-## Memory Limits (code + heap)
+```c
+// Raw touch stream (subscribe in appear, unsubscribe in disappear for battery):
+if (touch_service_is_enabled()) {
+  touch_service_subscribe(touch_handler, NULL);  // TouchEvent_Touchdown / PositionUpdate / Liftoff
+}
+// Unsubscribe when screen disappears:
+touch_service_unsubscribe();
+```
 
-| Platform | Limit |
-|---|---|
-| aplite | 24 KB |
-| basalt / chalk / diorite / flint | 64 KB |
-| emery / gabbro | 128 KB |
-| background worker | 10.5 KB |
+For higher-level gestures (pan/drag/swipe/tap), disable the system touch bridge and attach recognizers to the window (the window owns and destroys them on unload):
 
-Use `heap_bytes_free()` when debugging. Per-platform code: `PBL_IF_ROUND_ELSE()`, `PBL_IF_COLOR_ELSE()`, `#ifdef PBL_PLATFORM_EMERY`. Always use `ACTION_BAR_WIDTH`/`STATUS_BAR_LAYER_HEIGHT` macros, never hardcode.
+```c
+window_set_touch_bridge_disabled(window, true);
+Recognizer *pan = pan_recognizer_create(pan_handler, NULL, PanAxis_Vertical);
+window_attach_recognizer(window, pan);
+```
+
+`MenuLayer` already supports touch scrolling/selection when touch navigation is enabled. See https://developer.repebble.com/guides/events-and-services/touch.md.
+
+### Microphone API (`emery`, `flint`, `gabbro` — foreground watchapps only, SDK 4.44+ / fw 4.44.3+)
+
+Requires `"WatchMicrophone"` in `package.json` `usesPermissions` (Manifest v2). Not available on `basalt`/`chalk`/`diorite` even though they define `PBL_MICROPHONE` for dictation — check `#if defined(PBL_MICROPHONE) && !defined(PBL_SDK_FROZEN)`.
+
+- **Stream to phone (PKJS):** `mic_stream_to_phone_start(handlers, ctx)` / `mic_stream_to_phone_stop()` / `mic_stream_to_phone_is_active()`. Delivers 16 kHz, 16-bit mono PCM to PKJS via `audiostreamstart`, `audiostream`, and `audiostreamstop` events.
+- **Capture on watch:** `mic_capture_start(handlers, ctx)` / `mic_capture_stop()` / `mic_capture_is_active()`. Delivers 16 kHz (`MIC_CAPTURE_SAMPLE_RATE`) 16-bit mono PCM in 20 ms frames on-watch (e.g. level meters, tuners, clap detection).
+- **Listening indicator:** Shrinks unobstructed area while active — lay out with `layer_get_unobstructed_bounds(layer)`. Use `layer_get_mic_accessory_bounds(layer, &rect)` on `emery` (~160x38) / `flint` (~114x30) to draw status next to the shrunk indicator (always `false` on `gabbro`).
+- **Emulator testing:** `pebble emu-mic [--tone 1000 | --noise | --file speech.wav | --live]` and `pebble emu-permission WatchMicrophone --grant|--deny|--reset`.
+
+### Speaker API (`flint`, `emery`)
+
+Guard with `#ifdef PBL_SPEAKER` or check boolean return values (returns `false` on watches without a speaker or when busy). Prefer short tones/sequences over PCM streams for battery:
+
+```c
+speaker_play_tone(440, 250, 80, SpeakerWaveformSine);        // freq Hz, duration ms (<=10000), volume 0-100
+speaker_play_notes(notes, ARRAY_LENGTH(notes), 80);          // SpeakerNote{midi_note, waveform, duration_ms, velocity}
+speaker_play_tracks(tracks, ARRAY_LENGTH(tracks), 80);       // up to 4 polyphonic voices (+ optional SpeakerSample)
+speaker_stream_open(SpeakerPcmFormat_16kHz_16bit, 80);       // speaker_stream_write() + speaker_stream_close()
+speaker_stop();
+speaker_set_finish_callback(on_finished, NULL);
+```
+
+See https://developer.repebble.com/guides/events-and-services/speaker.md.
+
+### Health Permission (`health_service_*`)
+
+Declare `"Health"` in `package.json` `usesPermissions` whenever your watchapp, watchface, or worker uses `health_service_*` (or Alloy `pebble/health`). Modern SDK builds enforce declaring `Health` under Manifest v2.
+
+### Plugins, Web APIs & Bundled `configPage` (PKJS + AppMessage)
+
+- Prefer **Pebble Plugins** (`Pebble.subscribeToSource`, `Pebble.enumeratePlugins`, `Pebble.invokeAction`) over bespoke API keys whenever a plugin category fits — see [plugins-guide.md](plugins-guide.md).
+- Apps commonly use bigger AppMessage buffers (required for 4-bpp plugin bitmaps): `app_message_open(app_message_inbox_size_maximum(), app_message_outbox_size_maximum())`. Register callbacks before open.
+- Declare all `Internet` domains, `Location`, `LocalNetwork`, etc. in `usesPermissions` (Manifest v2).
+
+## Memory Limits (code + heap) & C++ Support
+
+| Platform | Limit | Notes |
+|---|---|---|
+| aplite | 24 KB | |
+| basalt / chalk / diorite / flint | 64 KB | `flint` is B&W (144x168) |
+| emery / gabbro | **128 KB** | Apps >64 KiB require firmware 4.40+ (SDK 4.44 24-bit app headers) |
+| background worker | 10.5 KB | |
+
+- **C++ support (SDK 4.44+):** C++ static constructors/destructors, `__attribute__((constructor))`/`__attribute__((destructor))`, and `atexit()` handlers run automatically (constructors before `main()`, destructors/`atexit()` after `main()` returns).
+- **Firmware 4.44 UI fixes:** `layer_get_unobstructed_bounds()` now accounts for non-zero layer origins; Supplementary PUA-A (U+F0000–U+FFFFD, e.g. Nerd Fonts) renders in custom fonts.
+- Use `heap_bytes_free()` when debugging. Per-platform code: `PBL_IF_ROUND_ELSE()`, `PBL_IF_COLOR_ELSE()`, `#ifdef PBL_PLATFORM_EMERY`. Always use `ACTION_BAR_WIDTH`/`STATUS_BAR_LAYER_HEIGHT` macros, never hardcode. Run `pebble doctor` (`pebble-tool` 5.3.0+) to spot platform/display lock-in.

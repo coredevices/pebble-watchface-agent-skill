@@ -1,0 +1,33 @@
+{
+  "name": "{{PLUGIN_NAME_SLUG}}",
+  "author": "{{AUTHOR_NAME}}",
+  "version": "1.0.0",
+  "keywords": ["pebble-app"],
+  "private": true,
+  "pebble": {
+    "displayName": "{{PLUGIN_DISPLAY_NAME}}",
+    "uuid": "{{UUID}}",
+    "sdkVersion": "3",
+    "projectType": "plugin",
+    "configPage": "src/config.html",
+    "usesPermissions": [],
+    "plugin": {
+      "description": "{{PLUGIN_DESCRIPTION}}",
+      "script": "src/plugin/index.js",
+      "sources": [
+        {
+          "category": "custom",
+          "items": ["status"],
+          "properties": {
+            "name": ["shortText"],
+            "value": ["shortText", "longText", "numericValue"]
+          },
+          "supportsMultiple": false,
+          "callerPermissions": [],
+          "suggestedRefreshIntervalSec": 300
+        }
+      ],
+      "actions": []
+    }
+  }
+}
