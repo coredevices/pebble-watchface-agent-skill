@@ -9,10 +9,26 @@ C API pages end in `/index.md`.
 
 - Index of every page, with one-line descriptions:
   https://developer.repebble.com/llms.txt
+- Full-section bundles: `/guides/llms-full.txt`, `/guides/alloy/llms-full.txt`,
+  `/docs/c/llms-full.txt`, `/docs/pebblekit-js/llms-full.txt`
+- Machine-readable symbol index (C + PKJS with platform availability):
+  https://developer.repebble.com/api-index.json
 - Example: https://developer.repebble.com/guides/user-interfaces/layers
   becomes https://developer.repebble.com/guides/user-interfaces/layers.md
 
-Last checked against SDK 4.33.1 and pebble tool 5.0.40.
+Last checked against SDK 4.44 and pebble tool 5.3.0.
+
+## Plugins, Permissions & Index 01
+
+| Topic | URL |
+|---|---|
+| Plugins Overview | https://developer.repebble.com/guides/plugins.md |
+| Using and Writing Plugins (sources, shapes, series, permissions, `configPage`, file access) | https://developer.repebble.com/guides/plugins/preview.md |
+| Publishing Plugins & OAuth Connectors | https://developer.repebble.com/guides/plugins/publishing-plugins.md |
+| Example Plugins & Demo Faces (source) | https://github.com/coredevices/pebble-apps |
+| Index 01 Overview | https://developer.repebble.com/index-01.md |
+| Index 01 MCP Servers | https://developer.repebble.com/index-01/mcp.md |
+| Index 01 Webhooks | https://developer.repebble.com/index-01/webhooks.md |
 
 ## C SDK
 
@@ -23,7 +39,11 @@ Last checked against SDK 4.33.1 and pebble tool 5.0.40.
 | TextLayer | https://developer.repebble.com/docs/c/User_Interface/Layers/TextLayer/index.md |
 | MenuLayer | https://developer.repebble.com/docs/c/User_Interface/Layers/MenuLayer/index.md |
 | Clicks (buttons) | https://developer.repebble.com/docs/c/User_Interface/Clicks/index.md |
-| UnobstructedArea (Quick View) | https://developer.repebble.com/docs/c/User_Interface/UnobstructedArea/index.md |
+| TouchService (`emery`, `gabbro` watchapps) | https://developer.repebble.com/docs/c/Foundation/Event_Service/TouchService/index.md |
+| Gesture Recognizers (`emery`, `gabbro` watchapps) | https://developer.repebble.com/docs/c/User_Interface/Gesture_Recognizers/index.md |
+| Microphone (`emery`, `flint`, `gabbro` watchapps, SDK 4.44+) | https://developer.repebble.com/docs/c/User_Interface/Microphone/index.md |
+| Speaker (`flint`, `emery`) | https://developer.repebble.com/docs/c/User_Interface/Speaker/index.md |
+| UnobstructedArea (Quick View & Listening bar) | https://developer.repebble.com/docs/c/User_Interface/UnobstructedArea/index.md |
 | Graphics Context | https://developer.repebble.com/docs/c/Graphics/Graphics_Context/index.md |
 | Drawing Primitives | https://developer.repebble.com/docs/c/Graphics/Drawing_Primitives/index.md |
 | Drawing Paths (GPath) | https://developer.repebble.com/docs/c/Graphics/Drawing_Paths/index.md |
@@ -53,11 +73,20 @@ Vibes, Light, App Glance, Health, Worker) is listed under "C SDK" in
 | Fonts | https://developer.repebble.com/guides/app-resources/fonts.md |
 | System Fonts (names and sizes) | https://developer.repebble.com/guides/app-resources/system-fonts.md |
 | Buttons | https://developer.repebble.com/guides/events-and-services/buttons.md |
+| Touch (watchapps on `emery`/`gabbro`) | https://developer.repebble.com/guides/events-and-services/touch.md |
+| Microphone (watchapps on `emery`/`flint`/`gabbro`) | https://developer.repebble.com/guides/events-and-services/microphone.md |
+| Speaker (`flint`/`emery`) | https://developer.repebble.com/guides/events-and-services/speaker.md |
+| Heart Rate Monitor (`diorite` non-SE, `emery`) | https://developer.repebble.com/guides/events-and-services/hrm.md |
 | Persistent Storage | https://developer.repebble.com/guides/events-and-services/persistent-storage.md |
 | PebbleKit JS | https://developer.repebble.com/guides/communication/using-pebblekit-js.md |
 | `Pebble` object (PebbleKit JS API) | https://developer.repebble.com/docs/pebblekit-js/Pebble.md |
+| Hardware Information | https://developer.repebble.com/guides/tools-and-resources/hardware-information.md |
+| App Metadata (`package.json`) | https://developer.repebble.com/guides/tools-and-resources/app-metadata.md |
 | The `pebble` tool | https://developer.repebble.com/guides/tools-and-resources/pebble-tool.md |
+| Testing with the Pebble Mobile App | https://developer.repebble.com/guides/tools-and-resources/testing-with-the-mobile-app.md |
 | Debugging with App Logs | https://developer.repebble.com/guides/debugging/debugging-with-app-logs.md |
+| Debugging Alloy Apps with `xsbug` | https://developer.repebble.com/guides/debugging/debugging-alloy-with-xsbug.md |
+| Pebble SDK 4.44 Changelog | https://developer.repebble.com/sdk/changelogs/4.44.md |
 
 ## Alloy (JavaScript on the watch)
 
@@ -79,7 +108,7 @@ Vibes, Light, App Glance, Health, Worker) is listed under "C SDK" in
 | Tutorial | URL |
 |---|---|
 | C watchface, part 1 (time and date) | https://developer.repebble.com/tutorials/watchface-tutorial/part1.md |
-| C watchface, part 4 (weather via PebbleKit JS) | https://developer.repebble.com/tutorials/watchface-tutorial/part4.md |
+| C watchface, part 4 (weather via Plugins + PebbleKit JS) | https://developer.repebble.com/tutorials/watchface-tutorial/part4.md |
 | C watchface, part 6 (Clay settings) | https://developer.repebble.com/tutorials/watchface-tutorial/part6.md |
 | Alloy watchface, part 1 | https://developer.repebble.com/tutorials/alloy-watchface-tutorial/part1.md |
 | Alloy watchface, part 4 (weather via `fetch()`) | https://developer.repebble.com/tutorials/alloy-watchface-tutorial/part4.md |

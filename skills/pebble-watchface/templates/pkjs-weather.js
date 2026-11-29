@@ -1,93 +1,76 @@
 /**
- * PebbleKit JS Weather Template
+ * PebbleKit JS Weather Template (Plugins API — Recommended, SDK 4.44+)
  *
- * Fetches weather data from Open-Meteo API (free, no API key needed)
- * and sends temperature + conditions to the watch via AppMessage.
+ * Reads live weather from whichever weather plugin the user configured in the
+ * Pebble mobile app (`weather/location`), honoring their chosen provider,
+ * saved locations, and temperature units without needing any API key or polling.
  *
- * Requires package.json to have:
- *   "capabilities": ["location"],
+ * Requires package.json to have (Manifest Version 2, default in SDK 4.44+):
+ *   "enableMultiJS": true,
  *   "messageKeys": ["TEMPERATURE", "CONDITIONS", "REQUEST_WEATHER"],
- *   "enableMultiJS": true
+ *   "usesPermissions": [
+ *     { "name": "Location", "reason": "To show the weather where you are", "required": true }
+ *   ]
  *
  * Place this file at: src/pkjs/index.js
  */
 
-var xhrRequest = function (url, type, callback) {
-  var xhr = new XMLHttpRequest();
-  xhr.onload = function () {
-    callback(this.responseText);
-  };
-  xhr.open(type, url);
-  xhr.send();
-};
+var latestWeather = null;
 
-/**
- * Convert WMO weather codes to short human-readable strings.
- * See: https://open-meteo.com/en/docs (WMO Weather interpretation codes)
- */
-function weatherCodeToCondition(code) {
-  if (code === 0) return 'Clear';
-  if (code <= 3) return 'Cloudy';
-  if (code <= 48) return 'Fog';
-  if (code <= 55) return 'Drizzle';
-  if (code <= 57) return 'Fz. Drizzle';
-  if (code <= 65) return 'Rain';
-  if (code <= 67) return 'Fz. Rain';
-  if (code <= 75) return 'Snow';
-  if (code <= 77) return 'Snow Grains';
-  if (code <= 82) return 'Showers';
-  if (code <= 86) return 'Snow Shwrs';
-  if (code === 95) return 'T-Storm';
-  if (code <= 99) return 'T-Storm';
-  return 'Unknown';
+function toCelsius(reading) {
+  if (reading.unit === '°F') {
+    return (reading.value - 32) * 5 / 9;
+  }
+  return reading.value;
 }
 
-function locationSuccess(pos) {
-  // Open-Meteo: free weather API, no key required
-  var url = 'https://api.open-meteo.com/v1/forecast?' +
-      'latitude=' + pos.coords.latitude +
-      '&longitude=' + pos.coords.longitude +
-      '&current=temperature_2m,weather_code';
-
-  xhrRequest(url, 'GET', function(responseText) {
-    var json = JSON.parse(responseText);
-    var temperature = Math.round(json.current.temperature_2m);
-    var conditions = weatherCodeToCondition(json.current.weather_code);
-
-    var dictionary = {
-      'TEMPERATURE': temperature,
-      'CONDITIONS': conditions
-    };
-
-    Pebble.sendAppMessage(dictionary,
-      function(e) { console.log('Weather info sent to Pebble successfully!'); },
-      function(e) { console.log('Error sending weather info to Pebble!'); }
-    );
-  });
-}
-
-function locationError(err) {
-  console.log('Error requesting location!');
-}
-
-function getWeather() {
-  navigator.geolocation.getCurrentPosition(
-    locationSuccess,
-    locationError,
-    { timeout: 15000, maximumAge: 60000 }
+function sendWeather() {
+  if (!latestWeather) {
+    return;
+  }
+  Pebble.sendAppMessage(
+    latestWeather,
+    function () { console.log('Weather info sent to Pebble successfully!'); },
+    function (e) { console.log('Error sending weather info: ' + JSON.stringify(e)); }
   );
 }
 
-// Fetch weather when JS runtime is ready
-Pebble.addEventListener('ready', function(e) {
+function subscribeToWeather() {
+  Pebble.subscribeToSource({
+    category: 'weather',
+    item: 'location',
+    properties: ['temperature', 'condition'],
+    onData: function (envelope) {
+      var here = envelope.instances[0];
+      if (!here) {
+        return;
+      }
+      // Any property or shape can be missing; always check before reading.
+      var temp = here.properties.temperature && here.properties.temperature.numericValue;
+      var cond = here.properties.condition && here.properties.condition.shortText;
+      if (!temp || !cond) {
+        return;
+      }
+      latestWeather = {
+        TEMPERATURE: Math.round(toCelsius(temp)),
+        CONDITIONS: cond.text,
+      };
+      sendWeather();
+    },
+    onError: function (err) {
+      console.log('Weather unavailable: ' + err.code + ' ' + err.message);
+    },
+  });
+}
+
+Pebble.addEventListener('ready', function () {
   console.log('PebbleKit JS ready!');
-  getWeather();
+  subscribeToWeather();
 });
 
-// Handle weather refresh requests from the watch
-Pebble.addEventListener('appmessage', function(e) {
-  console.log('AppMessage received!');
-  if (e.payload['REQUEST_WEATHER']) {
-    getWeather();
+// Resend latest cached reading when the watch requests a refresh.
+Pebble.addEventListener('appmessage', function (e) {
+  if (e.payload && e.payload.REQUEST_WEATHER) {
+    sendWeather();
   }
 });

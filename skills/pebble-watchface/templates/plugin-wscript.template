@@ -1,0 +1,19 @@
+#
+# Minimal wscript for a Pebble plugin-only project (no watch binary).
+# Packs src/plugin/index.js and configPage declared in package.json.
+#
+top = '.'
+out = 'build'
+
+
+def options(ctx):
+    ctx.load('pebble_sdk')
+
+
+def configure(ctx):
+    ctx.load('pebble_sdk')
+
+
+def build(ctx):
+    ctx.load('pebble_sdk')
+    ctx.pbl_bundle(binaries=[])

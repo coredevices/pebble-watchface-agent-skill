@@ -130,10 +130,11 @@ Valid system font sizes (from the Pebble system font set):
 | Bitham-Black | 30 only |
 | Bitham-Light | 42 |
 | Roboto-Condensed | 21 |
-| Leco-Regular (numbers) | 20, 26, 28, 32, 36, 38, 42 |
+| Leco-Regular (numbers) | 20, 26, 28, 32, 36, 38, 42, 60 (SDK 4.44+) |
+| Leco-Bold (numbers) | 60 (SDK 4.44+) |
 | Droid-Serif | 28 |
 
-For anything else, use a custom TTF (next section).
+For anything else, use a custom TTF (next section). **SDK 4.44+ runtime improvements:** fatal errors (such as drawing with a compressed `*-mask` font instead of `*-alpha`) now exit cleanly and display the reason in the fatal error dialog instead of rebooting the watch, and allocation failures throw a catchable JavaScript exception instead of reboot-looping.
 
 Bitmaps/vectors: `new Poco.PebbleBitmap(resourceId)` + `render.drawBitmap(bmp, x, y)`; PDC vector via `new Poco.PebbleDrawCommandImage(resourceId)` + `render.drawDCI(pdc, x, y)` with `pdc.clone()/rotate(rad, px, py)/scale(f)`; animated sequences via `Poco.PebbleDrawCommandSequence`.
 
@@ -290,9 +291,12 @@ Still requires the pebbleproxy pkjs shim; only the watch-side API changes.
 - `device.keyValue.open({path, format})` → `write/read/delete/close`.
 - `device.files.openFile({path, mode, size})` for binary files.
 
-## Settings (Clay) + AppMessage
+## Settings (Bundled `configPage` or Clay), Plugins & AppMessage
 
-pkjs side: standard Clay (`@rebble/clay` + config.js). Watch side:
+- **Manifest v2 Permissions (SDK 4.44+):** Declare `usesPermissions` in `package.json` for any `Internet` domains used via `pebbleproxy`/`fetch()`, `Location` if using `embedded:sensor/Location`, and `Health` if using `pebble/health` or the `health` event.
+- **Bundled `configPage` (recommended in SDK 4.44+):** Add `"configPage": "src/config.html"` in `package.json` for live two-way messaging with `src/pkjs/index.js` (`Pebble.addEventListener('configmessage', ...)`) — see [plugins-guide.md](plugins-guide.md).
+- **Plugins with Alloy:** There is no direct watch-side Alloy plugin API yet (planned), so consume plugins in `src/pkjs/index.js` (`Pebble.subscribeToSource` / `Pebble.invokeAction`) and forward readings to Alloy via `pebble/message`.
+- **Clay settings:** Standard Clay (`@rebble/clay` + `config.js`) continues to work. Watch side:
 
 ```javascript
 import Message from "pebble/message";
@@ -308,6 +312,8 @@ message.write(new Map([["COMMAND", 1]]));        // send to phone
 ```
 
 Coexisting with pebbleproxy in pkjs: `if (moddableProxy.appMessageReceived(e)) return;`
+
+For interactive JS debugging on watch/emulator, see `xsbug`: https://developer.repebble.com/guides/debugging/debugging-alloy-with-xsbug.md.
 
 ## Other Services
 

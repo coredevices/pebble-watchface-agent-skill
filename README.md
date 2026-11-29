@@ -1,16 +1,17 @@
-# Pebble watchface and watchapp skill
+# Pebble watchface, watchapp & plugin skill
 
 An [Agent Skill](https://agentskills.io) that teaches a coding agent to
-build Pebble watchfaces and watchapps: design the layout, write the
-project files (C or Alloy), run `pebble build`, install the result on
-the emulator, screenshot it, check the screenshot, and fix what is
-wrong. It also covers icons, preview GIFs, and publishing to the Pebble
-App Store with `pebble publish`.
+build Pebble **watchfaces**, **watchapps**, and phone-side **plugins**:
+design the layout, write the project files (C/C++, Alloy, or Plugin JS +
+bundled `configPage`), declare Manifest Version 2 permissions, run
+`pebble build` (waf or CMake), install and test in the QEMU / pypkjs
+emulator, screenshot and visually verify, generate icons/GIFs, and
+publish to the Pebble App Store with `pebble publish`.
 
 The skill is in `skills/pebble-watchface/`. It works with Claude Code,
 Cursor, Codex, and any other agent that reads `SKILL.md` files.
 
-Last checked against SDK 4.33.1 and pebble tool 5.0.40.
+Last checked against SDK 4.44, `pebble-tool` 5.3.0, and `pypkjs` 3.1.0.
 
 ## Requirements
 
@@ -134,38 +135,31 @@ Install the result on a watch with `pebble install --phone <ip>` or
 
 ## What the skill covers
 
-- Watchfaces and watchapps, in C or in Alloy (JavaScript on the watch,
-  emery and gabbro only).
-- Emery (Pebble Time 2, 200x228) as the default target. Other platforms:
-  gabbro (Pebble Round 2), flint (Pebble 2 Duo), basalt, chalk, aplite,
-  diorite.
-- Layout planning so nothing is cropped, `MINUTE_UNIT` ticks for
-  battery life, fixed-point math, resource cleanup.
-- Weather and other web data through PebbleKit JS (C) or `fetch()`
-  (Alloy), using the Open-Meteo API.
-- The emulator loop: `pebble build`, `pebble install --emulator emery`,
-  `pebble screenshot --no-open`, `pebble emu-button`, `pebble logs`,
-  and how to recover when the emulator is in a bad state.
-- App icons, preview GIFs, and `pebble publish`.
+- **Watchfaces, watchapps, and phone-side Plugins**, in C/C++, Alloy (JS on the watch, `emery` and `gabbro` only), or Plugin JS (`projectType: "plugin"` or bundled alongside an app/face).
+- **Pebble Plugins & Complications** (`Pebble.subscribeToSource`, `Pebble.enumeratePlugins`, `Pebble.invokeAction`, `weather/location`, `preferences/complications`, `preferences/units`, 4-bpp bitmap decoding, writing plugins with `Pebble.secureStorage`, `Pebble.oauth`, `Pebble.fileSystem`, and `pluginAction` timeline pins/notifications).
+- **Manifest Version 2 & Permissions** (`usesPermissions` with `reason`/`required`, `definesPermissions`, `Pebble.permissions.query`, `pebble convert-manifest`, domain-sandboxed bundled `configPage` with live two-way messaging).
+- **New Hardware & SDK 4.44 APIs**: Microphone streaming/capture (`emery`/`flint`/`gabbro`), Touch & Gesture Recognizers (`emery`/`gabbro`), Speaker (`flint`/`emery`), 128 KiB app RAM & C++ static constructors on `emery`/`gabbro`, Alloy 60 px Leco fonts & stability fixes, and corrected `flint` (B&W) hardware spec.
+- **Modern `pebble-tool` 5.1–5.3 workflow**: CMake (`CMakeLists.txt`, `pebble convert-project`) alongside `wscript`, flexible apps & capability `targetPlatforms`, `pebble doctor`, `pebble plugins`, `pebble emu-set-location`, `pebble emu-permission`, `pebble emu-mic`, `pebble emu-app-config`, `pebble compile-commands`, and `pebble publish` (including plugin OAuth connectors).
 
 Layout:
 
-```
+```text
 skills/pebble-watchface/
 ├── SKILL.md                 # the workflow
 ├── references/
-│   ├── live-docs.md         # URLs of the API pages on developer.repebble.com
+│   ├── live-docs.md         # URLs of the live SDK 4.44 docs on developer.repebble.com
+│   ├── plugins-guide.md     # Plugins, Complications, Manifest v2 permissions, bundled configPage
 │   ├── alloy-guide.md       # Alloy project anatomy, Poco, sensors, networking, pitfalls
-│   ├── watchapp-guide.md    # buttons, window stack, menus, game loop
+│   ├── watchapp-guide.md    # buttons, touch, microphone, speaker, menus, game loop, C++
 │   ├── animation-patterns.md
 │   └── drawing-guide.md
 ├── scripts/
-│   ├── create_project.py    # scaffold a C project from a template
-│   ├── validate_project.py  # check package.json, wscript, sources
+│   ├── create_project.py    # scaffold C watchface or standalone plugin projects (waf or CMake)
+│   ├── validate_project.py  # validate C, Alloy, and Plugin projects + Manifest v2 permissions
 │   ├── create_app_icons.py  # 80x80 and 144x144 icons from a screenshot
 │   ├── create_preview_gif.py
 │   └── generate_uuid.py
-└── templates/               # C and Alloy starting points, package.json, wscript
+└── templates/               # C, Alloy, Plugin, bundled configPage, wscript, and CMake templates
 ```
 
 API reference is not bundled. `references/live-docs.md` points at the
